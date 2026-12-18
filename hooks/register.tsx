@@ -16,6 +16,8 @@ const isNoted = atom({ plugin: 'pacer', key: 'isNoted' } as const, false)
 const isHeavyNoted = atom({ plugin: 'pacer', key: 'isHeavyNoted' } as const, false)
 const panel = atom({ plugin: 'pacer', key: 'panel' } as const, { isOpen: false, lines: [] } as Panel)
 const running = atom({ plugin: 'pacer', key: 'running' } as const, 0)
+/** Prompt Master has rewritten the draft in the box, so Undo and What changed make sense. */
+const hasUndo = atom({ plugin: 'pacer', key: 'hasUndo' } as const, false)
 const fold = atom({ plugin: 'pacer', key: 'fold' } as const, 'open' as Fold)
 const hasPromptMaster = atom({ plugin: 'pacer', key: 'hasPromptMaster' } as const, false)
 
@@ -74,7 +76,7 @@ const toggleFold = async ($: EngineInterface) => {
   if (now === 'closing' || now === 'opening') return
   const isClosing = now === 'open'
   await update($, fold, () => (isClosing ? 'closing' : 'opening'))
-  await $.clock.sleep(140).catch(() => undefined)
+  await $.clock.sleep(60).catch(() => undefined)
   await update($, fold, () => (isClosing ? 'closed' : 'open'))
   await $.store.set('collapsed', isClosing).catch(() => undefined)
 }
@@ -219,6 +221,7 @@ export const register: Register = on => {
   const names = new Map<string, string>()
   let lastFingerprint = ''
   let burstOkUntil = 0
+  let ignoreFillUntil = 0
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -264,6 +267,16 @@ export const register: Register = on => {
 
     return result
   })
+
+  // Notices when Prompt Master fills the box, so Undo can show. Reading its own state by running its
+  // command would print a line in the chat each time, so this listens instead.
+  on('prompt.fill', async ($, e, next) => {
+    if (e.origin.kind === 'plugin' && e.origin.name.includes('prompt-master') && (await $.clock.now()) > ignoreFillUntil) {
+      await update($, hasUndo, () => true)
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   on('session.measure', async ($, e, next) => {
     await record($, e).catch(() => undefined)
@@ -393,6 +406,7 @@ export const register: Register = on => {
 
   // Never holds or drops a prompt. It adds a note for Claude near the limit, and shows hints.
   on('prompt.submit', async ($, e, next) => {
+    await update($, hasUndo, () => false).catch(() => undefined)
     if (e.text.startsWith('/') || e.isMeta || (await isOff($))) return next(e)
     const now = await $.clock.now()
     const notes: string[] = []
@@ -600,15 +614,7 @@ export const register: Register = on => {
     // Asked at draw time: Prompt Master may finish loading after this mod does.
     const commands = await $.command.list().catch(() => [])
     const hasPm = commands.some(one => one.name === 'prompt-master')
-    // Prompt Master says whether it is rewriting or has something to undo.
-    // Never let this wait: if Prompt Master does not answer within a moment, the row draws without Undo.
-    const asked = hasPm
-      ? await Promise.race([
-        $.command.run({ command: 'prompt-master', args: 'state' }).catch(() => undefined),
-        $.clock.sleep(400).then(() => undefined).catch(() => undefined),
-      ])
-      : undefined
-    const pmState = asked?.text ?? 'idle'
+    const canUndo = hasPm && (await read($, hasUndo))
     const hasNumbers = current !== null && (live(current.five, current.now) !== undefined || live(current.week, current.now) !== undefined)
     const now = current?.now ?? 0
     const paint = { good: 'success', close: 'warning', over: 'error' } as const
@@ -651,9 +657,9 @@ export const register: Register = on => {
         {isShown && extras && <Text dimColor>{extras}</Text>}
         {isShown && alert !== undefined && <Text color="warning">Heads up: {alert}</Text>}
         <Box flexDirection="row" gap={1}>
-          {hasPm && <Button key="pm" label={pmState === 'busy' ? 'Rewriting…' : 'Prompt Master'} onPress={() => { void $.command.run({ command: 'prompt-master', args: '' }) }} />}
-          {hasPm && pmState === 'undo' && <Button key="undo" label="Undo" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'undo' }) }} />}
-          {hasPm && pmState === 'undo' && <Button key="changes" label="What changed" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'changes' }) }} />}
+          {hasPm && <Button key="pm" label="Prompt Master" onPress={() => { void $.command.run({ command: 'prompt-master', args: '' }) }} />}
+          {canUndo && <Button key="undo" label="Undo" onPress={async () => { await update($, hasUndo, () => false); ignoreFillUntil = (await $.clock.now()) + 3000; void $.command.run({ command: 'prompt-master', args: 'undo' }) }} />}
+          {canUndo && <Button key="changes" label="What changed" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'changes' }) }} />}
           <Button
             key="top"
             label={state.isOpen ? 'Hide details' : "What's using it"}

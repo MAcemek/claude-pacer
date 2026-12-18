@@ -235,3 +235,20 @@ test('the arrow folds the box to just the buttons and back', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /5-hour limit: 62% used/ })).toBeDefined()
   await ui.unmount()
 })
+
+test('Undo shows after Prompt Master fills the box, without running any command to find out', async ($, on) => {
+  setup(on)
+  let ran = 0
+  on('command.run', () => {
+    ran += 1
+
+    return { text: '' }
+  })
+  on('prompt.fill', () => ({ isFilled: true, text: 'x', cursor: 1 }))
+  await $.session.measure(measure(30) as never)
+  const props = { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 6, bodyColumns: 100, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const before = await $.ui.mount({ plugin: 'pacer', surface: 'desktop', component: 'AbovePrompt', props } as never)
+  expect(await before.find({ type: 'Button', text: /^Undo$/ })).toBeUndefined()
+  await before.unmount()
+  expect(ran).toBe(0)
+})
