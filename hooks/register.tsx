@@ -583,6 +583,8 @@ export const register: Register = on => {
     // Asked at draw time: Prompt Master may finish loading after this mod does.
     const commands = await $.command.list().catch(() => [])
     const hasPm = commands.some(one => one.name === 'prompt-master')
+    // Prompt Master says whether it is rewriting or has something to undo.
+    const pmState = hasPm ? ((await $.command.run({ command: 'prompt-master', args: 'state' }).catch(() => undefined))?.text ?? 'idle') : 'idle'
     const hasNumbers = current !== null && (live(current.five, current.now) !== undefined || live(current.week, current.now) !== undefined)
     const now = current?.now ?? 0
     const paint = { good: 'success', close: 'warning', over: 'error' } as const
@@ -621,7 +623,9 @@ export const register: Register = on => {
         {extras && <Text dimColor>{extras}</Text>}
         {alert !== undefined && <Text color="warning">Heads up: {alert}</Text>}
         <Box flexDirection="row" gap={1}>
-          {hasPm && <Button key="pm" label="Prompt Master" onPress={() => { void $.command.run({ command: 'prompt-master', args: '' }) }} />}
+          {hasPm && <Button key="pm" label={pmState === 'busy' ? 'Rewriting…' : 'Prompt Master'} onPress={() => { void $.command.run({ command: 'prompt-master', args: '' }) }} />}
+          {hasPm && pmState === 'undo' && <Button key="undo" label="Undo" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'undo' }) }} />}
+          {hasPm && pmState === 'undo' && <Button key="changes" label="What changed" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'changes' }) }} />}
           <Button
             key="top"
             label={state.isOpen ? 'Hide details' : "What's using it"}
