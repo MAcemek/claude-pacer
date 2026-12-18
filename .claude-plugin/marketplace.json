@@ -1,0 +1,5 @@
+{
+  "name": "pacer",
+  "owner": { "name": "MAcemek" },
+  "plugins": [{ "name": "pacer", "source": "./", "description": "Usage pace for Claude Code: plain-word 5-hour and weekly limits, early warnings, helper-agent guard, and what is using your limit." }]
+}
