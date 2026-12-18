@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Panel, View } from '../types'
+import type { Fold, Panel, View } from '../types'
 import {
   ASK_AT, BURST_TOKENS, FULL_CHAT, HEAVY_TOKENS, HOLD_AT, MAX_RUNNING, MAX_STARTS, NOTIFY_AT, RISE_POINTS, SAVE_AT,
   budgetOf, burnRate, clock, dayFor, estimate, fingerprint, isExpensiveModel, level, live, looksHeavy, looksSimple, minutes, paceOf,
@@ -16,6 +16,7 @@ const isNoted = atom({ plugin: 'pacer', key: 'isNoted' } as const, false)
 const isHeavyNoted = atom({ plugin: 'pacer', key: 'isHeavyNoted' } as const, false)
 const panel = atom({ plugin: 'pacer', key: 'panel' } as const, { isOpen: false, lines: [] } as Panel)
 const running = atom({ plugin: 'pacer', key: 'running' } as const, 0)
+const fold = atom({ plugin: 'pacer', key: 'fold' } as const, 'open' as Fold)
 const hasPromptMaster = atom({ plugin: 'pacer', key: 'hasPromptMaster' } as const, false)
 
 const TEN = minutes(10)
@@ -65,6 +66,17 @@ const canTip = async ($: EngineInterface, key: string, now: number, gap: number)
   await $.store.set(`tipN:${key}`, shown + 1)
 
   return true
+}
+
+/** Folds the box up to just the buttons, or back down, with a short animation of the arrow. */
+const toggleFold = async ($: EngineInterface) => {
+  const now = await read($, fold)
+  if (now === 'closing' || now === 'opening') return
+  const isClosing = now === 'open'
+  await update($, fold, () => (isClosing ? 'closing' : 'opening'))
+  await $.clock.sleep(140).catch(() => undefined)
+  await update($, fold, () => (isClosing ? 'closed' : 'open'))
+  await $.store.set('collapsed', isClosing).catch(() => undefined)
 }
 
 const refreshPanel = async ($: EngineInterface, isOpen?: boolean) => {
@@ -214,6 +226,9 @@ export const register: Register = on => {
       description: 'Usage pace. Try: settings, top, stats, week, estimate, summary, reserve, export, report, allow, pause, resume',
       argumentHint: '[settings|top|stats|week|estimate|summary|reserve|export|report|allow|pause|resume|off|on|sound|tips|forget]',
     })
+    // The box stays folded across sessions if you folded it.
+    const wasFolded = await get($, 'collapsed', false)
+    await update($, fold, () => (wasFolded ? 'closed' : 'open'))
     // Limits belong to the account, so what the last session saw is still right until it resets.
     const saved = await get<View | undefined>($, 'lastView', undefined)
     if (saved) await update($, view, () => ({ ...saved, now: Date.now() })).catch(() => undefined)
@@ -579,12 +594,21 @@ export const register: Register = on => {
     const current = await read($, view)
     const { Box, Text, Button } = $.ui.resolve(e)
     const state = await read($, panel)
+    const folded = await read($, fold)
+    const isShown = folded !== 'closed'
     const helpers = await read($, running)
     // Asked at draw time: Prompt Master may finish loading after this mod does.
     const commands = await $.command.list().catch(() => [])
     const hasPm = commands.some(one => one.name === 'prompt-master')
     // Prompt Master says whether it is rewriting or has something to undo.
-    const pmState = hasPm ? ((await $.command.run({ command: 'prompt-master', args: 'state' }).catch(() => undefined))?.text ?? 'idle') : 'idle'
+    // Never let this wait: if Prompt Master does not answer within a moment, the row draws without Undo.
+    const asked = hasPm
+      ? await Promise.race([
+        $.command.run({ command: 'prompt-master', args: 'state' }).catch(() => undefined),
+        $.clock.sleep(400).then(() => undefined).catch(() => undefined),
+      ])
+      : undefined
+    const pmState = asked?.text ?? 'idle'
     const hasNumbers = current !== null && (live(current.five, current.now) !== undefined || live(current.week, current.now) !== undefined)
     const now = current?.now ?? 0
     const paint = { good: 'success', close: 'warning', over: 'error' } as const
@@ -617,11 +641,15 @@ export const register: Register = on => {
       : ''
     const alert = current && hasNumbers ? warning(current) : undefined
 
+    const arrow = folded === 'open' ? '^' : folded === 'closed' ? 'v' : '–'
+    const toggle = <Button key="fold" label={arrow} onPress={() => toggleFold($)} />
+
     return (
       <Box flexDirection="column">
-        {meters}
-        {extras && <Text dimColor>{extras}</Text>}
-        {alert !== undefined && <Text color="warning">Heads up: {alert}</Text>}
+        {isShown && <Box flexDirection="row" justifyContent="flex-end">{toggle}</Box>}
+        {isShown && meters}
+        {isShown && extras && <Text dimColor>{extras}</Text>}
+        {isShown && alert !== undefined && <Text color="warning">Heads up: {alert}</Text>}
         <Box flexDirection="row" gap={1}>
           {hasPm && <Button key="pm" label={pmState === 'busy' ? 'Rewriting…' : 'Prompt Master'} onPress={() => { void $.command.run({ command: 'prompt-master', args: '' }) }} />}
           {hasPm && pmState === 'undo' && <Button key="undo" label="Undo" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'undo' }) }} />}
@@ -634,8 +662,10 @@ export const register: Register = on => {
               await refreshPanel($, !open)
             }}
           />
+          {!isShown && <Box flexGrow={1} />}
+          {!isShown && toggle}
         </Box>
-        {state.isOpen && state.lines.map((line, index) => <Text key={String(index)} dimColor={line === ''}>{line || ' '}</Text>)}
+        {isShown && state.isOpen && state.lines.map((line, index) => <Text key={String(index)} dimColor={line === ''}>{line || ' '}</Text>)}
       </Box>
     )
   })

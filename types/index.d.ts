@@ -21,10 +21,13 @@ export type View = {
   now: number
 }
 
+/** The box is open, folding up or down (a short animation), or folded to just the buttons. */
+export type Fold = 'open' | 'closing' | 'closed' | 'opening'
+
 export type Panel = { isOpen: boolean; lines: string[] }
 
 declare module 'claude-code' {
   interface PluginState {
-    pacer: { view: View | null; isNoted: boolean; isHeavyNoted: boolean; panel: Panel; running: number; hasPromptMaster: boolean }
+    pacer: { view: View | null; isNoted: boolean; isHeavyNoted: boolean; panel: Panel; running: number; hasPromptMaster: boolean; fold: Fold }
   }
 }

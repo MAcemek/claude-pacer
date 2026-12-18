@@ -34,6 +34,7 @@ The numbers appear after Claude's first reply of a session. Until then you see w
 - **Helper-agent guard**: asks before more helper agents when the plan is 80% used, when 4 are running, 12 started in 10 minutes, the limit is rising fast, or it would fill within the hour. You can answer *Start it on Haiku (cheaper)*. Refused at 95%. Helper agents may not start their own helpers past 60%.
 - **Loop guards on tool calls**: stops an identical call that failed 3 times in a row, asks before a burst of 20+ calls on a chat over 400k tokens, and refuses self-scheduled wake-ups at 95%.
 - **Near the limit** Claude is told once to keep replies short.
+- **Fold it away**: a ^ button at the top right folds the box down to just the buttons (it becomes v); click v to bring it back. It remembers your choice.
 - **Combined row** with [Prompt Master](https://github.com/MAcemek/claude-prompt-master) when both are installed.
 
 ## Commands

@@ -220,3 +220,18 @@ test('settings and export work from the command', async ($, on) => {
   await $.command.run({ command: 'pacer', args: 'export' } as never)
   expect(written).toContain('pacer-history')
 })
+
+test('the arrow folds the box to just the buttons and back', async ($, on) => {
+  setup(on)
+  on('clock.sleep', () => ({ value: undefined }))
+  await $.session.measure(measure(62, 41) as never)
+  const props = { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 6, bodyColumns: 100, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const ui = await $.ui.mount({ plugin: 'pacer', surface: 'desktop', component: 'AbovePrompt', props } as never)
+  expect(await ui.find({ type: 'Text', text: /5-hour limit: 62% used/ })).toBeDefined()
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /5-hour limit/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /What's using it/ })).toBeDefined()
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /5-hour limit: 62% used/ })).toBeDefined()
+  await ui.unmount()
+})
