@@ -266,3 +266,41 @@ test('clicking What is using it while folded opens the box and the details', asy
   expect(await ui.find({ type: 'Text', text: /What's using it \(last 24 hours\)/ })).toBeDefined()
   await ui.unmount()
 })
+
+const full = (percent: number) => ({ ...measure(30, 10), context: { tokens: percent * 2000, window: 200000, percent } })
+
+test('a reminder to compact at 85%, once', async ($, on) => {
+  const { toasts } = setup(on)
+  on('session.id', () => ({ value: 's1' }))
+  await $.session.measure(full(85) as never)
+  await $.session.measure(full(86) as never)
+  expect(toasts.filter(one => one.includes('Compact'))).toHaveLength(1)
+})
+
+test('the Compact button shows when the chat is filling, and asks for a Haiku summary', async ($, on) => {
+  const { toasts } = setup(on)
+  on('session.id', () => ({ value: 's1' }))
+  let instructions = ''
+  on('session.compact', (_: any, e: any) => {
+    instructions = e.instructions
+
+    return { messages: [{ role: 'user', text: 'summary', toolUses: [] }], tokensBefore: 160000, tokensAfter: 9000 } as never
+  })
+  await $.session.measure(full(75) as never)
+  const props = { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 6, bodyColumns: 100, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const ui = await $.ui.mount({ plugin: 'pacer', surface: 'desktop', component: 'AbovePrompt', props } as never)
+  expect(await ui.find({ type: 'Button', key: 'compact' })).toBeDefined()
+  await ui.press({ key: 'compact' })
+  expect(instructions).toContain('[pacer:haiku-compact]')
+  expect(toasts.some(one => one.includes('160k') && one.includes('Haiku'))).toBe(true)
+  await ui.unmount()
+})
+
+test('the Compact button stays away while the chat is small', async ($, on) => {
+  setup(on)
+  await $.session.measure(full(20) as never)
+  const props = { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 6, bodyColumns: 100, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const ui = await $.ui.mount({ plugin: 'pacer', surface: 'desktop', component: 'AbovePrompt', props } as never)
+  expect(await ui.find({ type: 'Button', key: 'compact' })).toBeUndefined()
+  await ui.unmount()
+})

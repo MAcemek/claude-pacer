@@ -35,6 +35,7 @@ The numbers appear after Claude's first reply of a session. Until then you see w
 - **Loop guards on tool calls**: stops an identical call that failed 3 times in a row, asks before a burst of 20+ calls on a chat over 400k tokens, and refuses self-scheduled wake-ups at 95%.
 - **Near the limit** Claude is told once to keep replies short.
 - **Fold it away**: a ^ button at the top right folds the box down to just the buttons (it becomes v); click v to bring it back. It remembers your choice.
+- **Compact reminder and button**: a pop-up at 80% and 90% full, and a **Compact** button next to *What's using it* once the chat is 70% full. With [Prompt Master](https://github.com/MAcemek/claude-prompt-master) installed, Haiku writes the summary (cheap); without it, your main model does. Details from earlier may be thinner after a Haiku summary.
 - **Combined row** with [Prompt Master](https://github.com/MAcemek/claude-prompt-master) when both are installed.
 
 ## Commands

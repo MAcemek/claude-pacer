@@ -28,6 +28,6 @@ export type Panel = { isOpen: boolean; lines: string[] }
 
 declare module 'claude-code' {
   interface PluginState {
-    pacer: { view: View | null; isNoted: boolean; isHeavyNoted: boolean; panel: Panel; running: number; hasPromptMaster: boolean; fold: Fold; hasUndo: boolean }
+    pacer: { view: View | null; isNoted: boolean; isHeavyNoted: boolean; panel: Panel; running: number; hasPromptMaster: boolean; fold: Fold; hasUndo: boolean; isCompacting: boolean }
   }
 }

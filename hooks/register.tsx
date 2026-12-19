@@ -18,6 +18,7 @@ const panel = atom({ plugin: 'pacer', key: 'panel' } as const, { isOpen: false, 
 const running = atom({ plugin: 'pacer', key: 'running' } as const, 0)
 /** Prompt Master has rewritten the draft in the box, so Undo and What changed make sense. */
 const hasUndo = atom({ plugin: 'pacer', key: 'hasUndo' } as const, false)
+const isCompacting = atom({ plugin: 'pacer', key: 'isCompacting' } as const, false)
 const fold = atom({ plugin: 'pacer', key: 'fold' } as const, 'open' as Fold)
 const hasPromptMaster = atom({ plugin: 'pacer', key: 'hasPromptMaster' } as const, false)
 
@@ -79,6 +80,30 @@ const toggleFold = async ($: EngineInterface) => {
   await $.clock.sleep(60).catch(() => undefined)
   await update($, fold, () => (isClosing ? 'closed' : 'open'))
   await $.store.set('collapsed', isClosing).catch(() => undefined)
+}
+
+/** Prompt Master listens for this text in a compaction's instructions and writes the summary with Haiku. */
+export const HAIKU_MARKER = '[pacer:haiku-compact]'
+
+/** Compacts the chat. With Prompt Master installed a Haiku summary is used: far cheaper than the main model. */
+const compactNow = async ($: EngineInterface) => {
+  if (await read($, isCompacting)) return
+  await update($, isCompacting, () => true)
+  const commands = await $.command.list().catch(() => [])
+  const hasHaiku = commands.some(one => one.name === 'prompt-master')
+  try {
+    const result = await $.session.compact({ instructions: `${hasHaiku ? `${HAIKU_MARKER} ` : ''}Keep the goal, decisions, files changed and what is left to do.` })
+    if (result.skip !== undefined) $.ui.toast(`Compact skipped: ${result.skip}`)
+    else {
+      const before = result.tokensBefore ? `${Math.round(result.tokensBefore / 1000)}k` : 'the old size'
+      const after = result.tokensAfter ? ` to ${Math.round(result.tokensAfter / 1000)}k` : ''
+      $.ui.toast(hasHaiku ? `Compacted from ${before}${after} tokens with a Haiku summary. Details from earlier may be thinner.` : `Compacted from ${before}${after} tokens. (Install Prompt Master to have Haiku write the summary for less usage.)`)
+    }
+  } catch (error) {
+    $.ui.toast(`Compact didn't work this time. Your chat is unchanged. (${String(error).slice(0, 120)})`)
+  } finally {
+    await update($, isCompacting, () => false)
+  }
 }
 
 const refreshPanel = async ($: EngineInterface, isOpen?: boolean) => {
@@ -166,6 +191,17 @@ const record = async ($: EngineInterface, measure: Measure, isQuiet = false) => 
   await update($, view, () => plain)
   await $.store.set('lastView', plain).catch(() => undefined)
   if ((tokens ?? 0) < HEAVY_TOKENS) await update($, isHeavyNoted, () => false)
+
+  // A reminder before the chat fills up: at 80% and again at 90%, once each until it shrinks.
+  const percentFull = measure.context.percent ?? 0
+  const sid = await $.session.id().catch(() => 'x')
+  const told = await get<number>($, `ctxTold:${sid}`, 0)
+  if (percentFull < 60 && told) await $.store.set(`ctxTold:${sid}`, 0)
+  const step = percentFull >= 90 ? 90 : percentFull >= 80 ? 80 : 0
+  if (step > told && !isQuiet) {
+    await $.store.set(`ctxTold:${sid}`, step)
+    await tell($, `This chat is ${Math.round(percentFull)}% full. Click Compact (next to What's using it) to shrink it, or /clear for a new task.`, step >= 90)
+  }
   if (await read($, panel).then(one => one.isOpen)) await refreshPanel($)
 
   // Once per window and step: a pop-up, and a chime from 80%.
@@ -609,6 +645,7 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const state = await read($, panel)
     const folded = await read($, fold)
+    const isBusyCompact = await read($, isCompacting)
     const isShown = folded !== 'closed'
     const helpers = await read($, running)
     // Asked at draw time: Prompt Master may finish loading after this mod does.
@@ -675,6 +712,9 @@ export const register: Register = on => {
               await refreshPanel($, !open)
             }}
           />
+          {(((current?.context ?? 0) >= FULL_CHAT) || isBusyCompact) && (
+            <Button key="compact" label={isBusyCompact ? 'Compacting…' : 'Compact'} onPress={() => compactNow($)} />
+          )}
           {!isShown && <Box flexGrow={1} />}
           {!isShown && toggle}
         </Box>
