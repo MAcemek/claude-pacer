@@ -662,8 +662,15 @@ export const register: Register = on => {
           {canUndo && <Button key="changes" label="What changed" onPress={() => { void $.command.run({ command: 'prompt-master', args: 'changes' }) }} />}
           <Button
             key="top"
-            label={state.isOpen ? 'Hide details' : "What's using it"}
+            label={state.isOpen && isShown ? 'Hide details' : "What's using it"}
             onPress={async () => {
+              // Folded: open the box and show the details in one click.
+              if ((await read($, fold)) === 'closed') {
+                await refreshPanel($, true)
+                await toggleFold($)
+
+                return
+              }
               const open = (await read($, panel)).isOpen
               await refreshPanel($, !open)
             }}

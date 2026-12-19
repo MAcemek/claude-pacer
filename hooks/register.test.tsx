@@ -252,3 +252,17 @@ test('Undo shows after Prompt Master fills the box, without running any command 
   await before.unmount()
   expect(ran).toBe(0)
 })
+
+test('clicking What is using it while folded opens the box and the details', async ($, on) => {
+  setup(on)
+  on('clock.sleep', () => ({ value: undefined }))
+  await $.session.measure(measure(62, 41) as never)
+  const props = { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 6, bodyColumns: 100, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const ui = await $.ui.mount({ plugin: 'pacer', surface: 'desktop', component: 'AbovePrompt', props } as never)
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /5-hour limit/ })).toBeUndefined()
+  await ui.press({ key: 'top' })
+  expect(await ui.find({ type: 'Text', text: /5-hour limit: 62% used/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /What's using it \(last 24 hours\)/ })).toBeDefined()
+  await ui.unmount()
+})
