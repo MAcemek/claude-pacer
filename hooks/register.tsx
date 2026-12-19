@@ -710,6 +710,8 @@ export const register: Register = on => {
               }
               const open = (await read($, panel)).isOpen
               await refreshPanel($, !open)
+              // "Hide details" also folds the box down to just the buttons.
+              if (open) await toggleFold($)
             }}
           />
           {(((current?.context ?? 0) >= FULL_CHAT) || isBusyCompact) && (

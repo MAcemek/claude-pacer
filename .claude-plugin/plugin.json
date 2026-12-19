@@ -1,6 +1,6 @@
 {
   "name": "pacer",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Shows your 5-hour and weekly usage in plain words, warns early, guards helper agents and tool loops, and shows what is using your limit. Never blocks a prompt. Makes no model calls.",
   "types": "./types/index.d.ts"
 }

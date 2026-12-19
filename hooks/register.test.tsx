@@ -304,3 +304,18 @@ test('the Compact button stays away while the chat is small', async ($, on) => {
   expect(await ui.find({ type: 'Button', key: 'compact' })).toBeUndefined()
   await ui.unmount()
 })
+
+test('Hide details also folds the box', async ($, on) => {
+  setup(on)
+  on('clock.sleep', () => ({ value: undefined }))
+  await $.session.measure(measure(62, 41) as never)
+  const props = { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 6, bodyColumns: 100, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const ui = await $.ui.mount({ plugin: 'pacer', surface: 'desktop', component: 'AbovePrompt', props } as never)
+  await ui.press({ key: 'top' })
+  expect(await ui.find({ type: 'Text', text: /What's using it \(last 24 hours\)/ })).toBeDefined()
+  await ui.press({ key: 'top' })
+  expect(await ui.find({ type: 'Text', text: /5-hour limit/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /last 24 hours/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /What's using it/ })).toBeDefined()
+  await ui.unmount()
+})
