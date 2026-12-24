@@ -31,7 +31,7 @@ The numbers appear after Claude's first reply of a session. Until then you see w
 - **What's using it**: a button that lists which of your prompts used the most, how the work split between you and helper agents, and a 7-day chart.
 - **Daily budget** that starts from your last reading (so overnight use counts) and, after a week of history, follows the days you actually use more. `/pacer reserve 40` holds part of the week back for something big.
 - **Hints, never blocks**: big or cold chats, a heavy task preview ("tasks like this used about 12%"), and a smaller-model suggestion for quick questions. Hints back off if they keep appearing.
-- **Helper-agent guard**: asks before more helper agents when the plan is 80% used, when 4 are running, 12 started in 10 minutes, the limit is rising fast, or it would fill within the hour. You can answer *Start it on Haiku (cheaper)*. Refused at 95%. Helper agents may not start their own helpers past 60%.
+- **Helper agents are never blocked**: Pacer never stops Claude from starting helper agents and never asks about them. It only counts them, so What's using it can show how much they used.
 - **Loop guards on tool calls**: stops an identical call that failed 3 times in a row, asks before a burst of 20+ calls on a chat over 400k tokens, and refuses self-scheduled wake-ups at 95%.
 - **Near the limit** Claude is told once to keep replies short.
 - **Fold it away**: a ^ button at the top right folds the box down to just the buttons (it becomes v); click v to bring it back. It remembers your choice.

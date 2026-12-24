@@ -58,18 +58,19 @@ test('a prompt is never held, however full the limit is', async ($, on) => {
   expect((await send($, 'do the thing')).drop).toBeUndefined()
 })
 
-test('helper agents: asked at 85%, refused at 96%', async ($, on) => {
+test('helper agents are never blocked or asked about, even at 99%', async ($, on) => {
   setup(on)
-  let answer = "Don't"
-  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => ({
-    result: { questions: e.questions, answers: { [e.questions[0].question]: answer } },
-  }))
-  await $.session.measure(measure(85) as never)
-  expect((await spawn($)).deny).toContain('85%')
-  answer = 'Start it'
-  expect((await spawn($)).deny).toBeUndefined()
-  await $.session.measure(measure(96) as never)
-  expect((await spawn($)).deny).toContain('96%')
+  let asked = false
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
+    asked = true
+
+    return { result: { questions: e.questions, answers: {} } }
+  })
+  for (const percent of [10, 85, 96, 99]) {
+    await $.session.measure(measure(percent) as never)
+    for (let i = 0; i < 6; i += 1) expect((await spawn($)).deny).toBeUndefined()
+  }
+  expect(asked).toBe(false)
 })
 
 test('at 91% Claude is told once to save usage', async ($, on) => {
@@ -136,21 +137,6 @@ test('a pop-up and chime at 80%, once', async ($, on) => {
   expect(toasts.filter(one => one.includes('80%'))).toHaveLength(1)
 })
 
-test('a fifth helper agent asks, and says why', async ($, on) => {
-  setup(on)
-  let asked = ''
-  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
-    asked = e.questions[0].question
-
-    return { result: { questions: e.questions, answers: { [e.questions[0].question]: 'Start it' } } }
-  })
-  await $.session.measure(measure(10) as never)
-  for (let i = 0; i < 4; i += 1) await spawn($)
-  expect(asked).toBe('')
-  await spawn($)
-  expect(asked).toContain('4 helper agents are already running')
-})
-
 test('a short question on a big model gets a hint, and is never held', async ($, on) => {
   const { toasts } = setup(on)
   await $.session.measure(measure(10) as never)
@@ -192,17 +178,6 @@ test('estimates need history, then give a typical and a heavy figure', async () 
   expect(estimate([5, 6], false)).toBeUndefined()
   const points = [2, 3, 4, 6, 8, 10, 14, 20]
   expect(estimate(points, false)).toBeLessThan(estimate(points, true) ?? 0)
-})
-
-test('a helper agent can be moved to Haiku at the question', async ($, on) => {
-  setup(on)
-  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => ({
-    result: { questions: e.questions, answers: { [e.questions[0].question]: 'Start it on Haiku (cheaper)' } },
-  }))
-  await $.session.measure(measure(85) as never)
-  const out = await spawn($)
-  expect(out.deny).toBeUndefined()
-  expect(out.model).toBe('haiku')
 })
 
 test('settings and export work from the command', async ($, on) => {

@@ -415,7 +415,7 @@ export const register: Register = on => {
           `Chime: ${(await get($, 'sound', true)) ? 'on' : 'off'} (/pacer sound on|off)`,
           `Hints: ${(await get($, 'tips', true)) ? 'on' : 'off'} (/pacer tips on|off)`,
           `Held back for something big: ${await get($, 'reserve', 0)}% (/pacer reserve 40)`,
-          `Helper agents ask at ${ASK_AT}%, are refused at ${HOLD_AT}%; ${MAX_RUNNING} at once, ${MAX_STARTS} per 10 minutes.`,
+          'Helper agents: never blocked or asked about. Pacer only counts them.',
           'More: top, stats, week, estimate, summary, report, export, allow, pause, resume, forget.',
         ].join('\n'),
       }
@@ -449,7 +449,7 @@ export const register: Register = on => {
     const { top } = await guard($, SAVE_AT)
     if (top >= SAVE_AT && !(await read($, isNoted))) {
       await update($, isNoted, () => true)
-      notes.push(`The user's plan usage limit is ${Math.round(top)}% used. Keep replies short, avoid subagents, finish the current step, and say what is left.`)
+      notes.push(`The user's plan usage limit is ${Math.round(top)}% used. Keep replies short, finish the current step, and say what is left.`)
       await log($, 'told Claude to keep replies short')
     }
     const current = await read($, view)
@@ -509,69 +509,9 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
-    if (await isOff($)) return next(e)
+    // Helper agents are never blocked and never asked about. Pacer only counts them.
     const now = await $.clock.now()
-    const isLifted = (await liftedUntil($)) > now
-    const hold = await guard($, HOLD_AT)
-    const { top, id, isAllowed } = hold.top >= HOLD_AT ? hold : await guard($, ASK_AT)
-    const percent = Math.round(top)
     const isHaiku = /haiku/i.test(e.model ?? '')
-    const turnAway = async (why: string) => {
-      const refusals = (await get<number[]>($, 'refusals', [])).filter(t => now - t < TEN)
-      refusals.push(now)
-      await $.store.set('refusals', refusals)
-      // Five refusals in ten minutes: stop asking and pause new agents for a while.
-      if (refusals.length >= 5) await $.store.set('pausedUntil', now + TEN)
-      await log($, 'held back a helper agent', why)
-
-      return { deny: `${why} Do this work yourself instead of starting a subagent.` }
-    }
-
-    if (!isLifted) {
-      if (top >= HOLD_AT && !isAllowed) return turnAway(`The plan usage limit is ${percent}% used.`)
-      if ((await get<number>($, 'pausedUntil', 0)) > now) return turnAway('Too many helper agents were refused just now, so new ones are paused for a few minutes.')
-      if (e.parentAgentId !== undefined && top >= 60) return turnAway(`The plan usage limit is ${percent}% used, so helper agents may not start their own helpers.`)
-    }
-
-    const reasons: { key: string; text: string }[] = []
-    if (!isLifted) {
-      const samples = await get<Sample[]>($, 'samples', [])
-      const current = await read($, view)
-      const approved = async (key: string) => (await get<number>($, `ok:${key}`, 0)) > now
-      if (top >= ASK_AT && !isAllowed) reasons.push({ key: 'plan', text: `${percent}% of your usage limit is used.` })
-      if (riseOver(samples, now, current?.five, TEN) >= RISE_POINTS && !(await approved('rise'))) {
-        reasons.push({ key: 'rise', text: 'Your 5-hour limit just rose fast.' })
-      }
-      if (current?.hitAt && current.hitAt - now < HOUR && !(await approved('pace'))) {
-        reasons.push({ key: 'pace', text: `At this pace the 5-hour limit fills around ${clock(current.hitAt)}.` })
-      }
-      if (!isHaiku) {
-        const count = await countRunning($)
-        if (count >= MAX_RUNNING && !(await approved('running'))) reasons.push({ key: 'running', text: `${count} helper agents are already running.` })
-        const starts = (await get<number[]>($, 'starts', [])).filter(t => now - t < TEN)
-        if (starts.length >= MAX_STARTS && !(await approved('starts'))) reasons.push({ key: 'starts', text: `${starts.length} helper agents started in the last 10 minutes.` })
-      }
-    }
-
-    if (reasons.length) {
-      const question = `${reasons.map(one => one.text).join(' ')} Let Claude start a helper agent?`
-      const choices = isHaiku ? ['Start it', "Don't"] : ['Start it', 'Start it on Haiku (cheaper)', "Don't"]
-      const answer = await $.ui.ask(question, choices).catch(() => "Don't")
-      if (answer === 'Start it on Haiku (cheaper)') {
-        // Same helper, on the cheapest model: ask once, and it counts like any Haiku agent.
-        for (const one of reasons) await $.store.set(one.key === 'plan' ? `allowed:${ASK_AT}` : `ok:${one.key}`, one.key === 'plan' ? id : now + TEN)
-        await log($, 'you moved a helper agent to Haiku', reasons[0]?.key)
-
-        return next({ ...e, model: 'haiku' })
-      }
-      if (answer !== 'Start it') {
-        await log($, 'you declined a helper agent', reasons[0]?.key)
-
-        return turnAway(reasons.map(one => one.text).join(' '))
-      }
-      for (const one of reasons) await $.store.set(one.key === 'plan' ? `allowed:${ASK_AT}` : `ok:${one.key}`, one.key === 'plan' ? id : now + TEN)
-      await log($, 'you allowed a helper agent', reasons[0]?.key)
-    }
 
     const started = await next(e)
     if (started && 'agentId' in started && started.agentId) {
